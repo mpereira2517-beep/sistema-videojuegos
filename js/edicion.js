@@ -185,3 +185,126 @@ function actualizarCopia(id, nuevoCodigo) {
 }
 
 
+/**
+ * Da de baja lógica una copia individual solo si existe y no tiene préstamo activo (RF04).
+ * Conserva el historial de préstamos pasados.
+ */
+function darDeBajaCopia(copiaId) {
+  if (typeof puedeAdministrar === "function" && !puedeAdministrar()) {
+    const mensaje = "No tenés permisos para dar de baja copias.";
+    mostrarMensaje(mensaje, "error");
+    return { ok: false, mensaje };
+  }
+
+  const copias = obtenerCopias();
+  const indice = copias.findIndex(c => c.id === Number(copiaId));
+
+  if (indice === -1) {
+    const mensaje = "La copia que intentás dar de baja no existe.";
+    mostrarMensaje(mensaje, "error");
+    return { ok: false, mensaje };
+  }
+
+  if (copias[indice].estado === "baja") {
+    const mensaje = "Esta copia ya se encuentra dada de baja.";
+    mostrarMensaje(mensaje, "aviso");
+    return { ok: false, mensaje };
+  }
+
+  const prestamos = typeof obtenerPrestamos === "function" ? obtenerPrestamos() : [];
+  const prestada = typeof tienePrestamoActivo === "function"
+    ? tienePrestamoActivo(Number(copiaId), prestamos)
+    : prestamos.some(p => p.copiaId === Number(copiaId) && p.fechaDevolucion === null);
+
+  if (prestada || copias[indice].estado === "prestada") {
+    const mensaje = "No se puede dar de baja la copia porque tiene un préstamo activo.";
+    mostrarMensaje(mensaje, "error");
+    return { ok: false, mensaje };
+  }
+
+  copias[indice] = {
+    ...copias[indice],
+    estado: "baja"
+  };
+
+  guardarCopias(copias);
+
+  if (typeof actualizarCatalogo === "function") {
+    actualizarCatalogo();
+  }
+
+  const mensaje = "Copia dada de baja correctamente (historial conservado).";
+  mostrarMensaje(mensaje, "exito");
+  return { ok: true, mensaje };
+}
+
+/**
+ * Da de baja lógica un videojuego y todas sus copias si ninguna tiene préstamo activo (RF04).
+ * Pide confirmación antes de ejecutar y conserva todos los préstamos pasados.
+ */
+function eliminarVideojuego(id, confirmarAccion = true) {
+  if (typeof puedeAdministrar === "function" && !puedeAdministrar()) {
+    const mensaje = "No tenés permisos para eliminar videojuegos.";
+    mostrarMensaje(mensaje, "error");
+    return { ok: false, mensaje };
+  }
+
+  const videojuegos = obtenerVideojuegos();
+  const indiceJuego = videojuegos.findIndex(v => v.id === Number(id));
+
+  if (indiceJuego === -1 || videojuegos[indiceJuego].activo === false) {
+    const mensaje = "El videojuego que intentás eliminar no existe.";
+    mostrarMensaje(mensaje, "error");
+    return { ok: false, mensaje };
+  }
+
+  const juego = videojuegos[indiceJuego];
+
+  if (confirmarAccion) {
+    const confirmado = window.confirm(
+      `¿Seguro que querés dar de baja "${juego.nombre}" y todas sus copias? El historial de préstamos se conservará.`
+    );
+    if (!confirmado) {
+      const mensaje = "Eliminación cancelada.";
+      mostrarMensaje(mensaje, "aviso");
+      return { ok: false, mensaje };
+    }
+  }
+
+  const copias = obtenerCopias();
+  const prestamos = typeof obtenerPrestamos === "function" ? obtenerPrestamos() : [];
+  const copiasDelJuego = copias.filter(c => c.videojuegoId === juego.id);
+
+  const algunaPrestada = copiasDelJuego.some(copia => {
+    const prestamoActivo = typeof tienePrestamoActivo === "function"
+      ? tienePrestamoActivo(copia.id, prestamos)
+      : prestamos.some(p => p.copiaId === copia.id && p.fechaDevolucion === null);
+    return prestamoActivo || copia.estado === "prestada";
+  });
+
+  if (algunaPrestada) {
+    const mensaje = "No se puede dar de baja el videojuego porque tiene al menos una copia prestada.";
+    mostrarMensaje(mensaje, "error");
+    return { ok: false, mensaje };
+  }
+
+  videojuegos[indiceJuego] = {
+    ...juego,
+    activo: false
+  };
+
+  const copiasActualizadas = copias.map(copia =>
+    copia.videojuegoId === juego.id ? { ...copia, estado: "baja" } : copia
+  );
+
+  guardarVideojuegos(videojuegos);
+  guardarCopias(copiasActualizadas);
+
+  if (typeof actualizarCatalogo === "function") {
+    actualizarCatalogo();
+  }
+
+  const mensaje = "Videojuego y sus copias dados de baja correctamente.";
+  mostrarMensaje(mensaje, "exito");
+  return { ok: true, mensaje };
+}
