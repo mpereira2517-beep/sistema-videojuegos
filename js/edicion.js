@@ -125,3 +125,61 @@ function actualizarVideojuego(id, datos) {
   mostrarMensaje(mensaje, "exito");
   return { ok: true, mensaje, videojuego: videojuegos[indice] };
 }
+
+
+/**
+ * Modifica el código único de una copia validando que no se repita
+ * en otras copias existentes (sin contarse a sí misma).
+ */
+function actualizarCopia(id, nuevoCodigo) {
+  if (typeof puedeAdministrar === "function" && !puedeAdministrar()) {
+    const mensaje = "No tenés permisos para modificar copias.";
+    mostrarMensaje(mensaje, "error");
+    return { ok: false, mensaje };
+  }
+
+  const copias = obtenerCopias();
+  const indice = copias.findIndex(c => c.id === Number(id));
+
+  if (indice === -1 || copias[indice].estado === "baja") {
+    const mensaje = "La copia indicada no existe o ya fue dada de baja.";
+    mostrarMensaje(mensaje, "error");
+    return { ok: false, mensaje };
+  }
+
+  const codigoLimpio = String(nuevoCodigo || "").trim();
+  if (!codigoLimpio) {
+    const mensaje = "El código de la copia no puede estar vacío.";
+    mostrarMensaje(mensaje, "error");
+    return { ok: false, mensaje };
+  }
+
+  const otrasCopias = copias.filter(c => c.id !== Number(id));
+  if (typeof validarCodigoUnico === "function") {
+    const validacion = validarCodigoUnico(codigoLimpio, otrasCopias);
+    if (validacion === false || (validacion && validacion.ok === false)) {
+      const mensaje = (validacion && validacion.mensaje) || "Ya existe otra copia con ese código.";
+      mostrarMensaje(mensaje, "error");
+      return { ok: false, mensaje };
+    }
+  } else if (otrasCopias.some(c => String(c.codigo).toLowerCase() === codigoLimpio.toLowerCase())) {
+    const mensaje = "Ya existe otra copia con ese código.";
+    mostrarMensaje(mensaje, "error");
+    return { ok: false, mensaje };
+  }
+
+  copias[indice] = {
+    ...copias[indice],
+    codigo: codigoLimpio
+  };
+
+  guardarCopias(copias);
+
+  if (typeof actualizarCatalogo === "function") {
+    actualizarCatalogo();
+  }
+
+  const mensaje = "Código de copia actualizado correctamente.";
+  mostrarMensaje(mensaje, "exito");
+  return { ok: true, mensaje, copia: copias[indice] };
+}
