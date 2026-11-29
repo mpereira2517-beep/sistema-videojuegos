@@ -70,3 +70,58 @@ function cargarFormularioEdicion(id) {
 
   return true;
 }
+
+
+/**
+ * Actualiza los datos de un videojuego existente conservando su id, fechaAlta,
+ * copias y préstamos asociados (RF03).
+ */
+function actualizarVideojuego(id, datos) {
+  if (typeof puedeAdministrar === "function" && !puedeAdministrar()) {
+    const mensaje = "No tenés permisos para modificar videojuegos.";
+    mostrarMensaje(mensaje, "error");
+    return { ok: false, mensaje };
+  }
+
+  const videojuegos = obtenerVideojuegos();
+  const indice = videojuegos.findIndex(v => v.id === Number(id));
+
+  if (indice === -1 || videojuegos[indice].activo === false) {
+    const mensaje = "No se encontró el videojuego que intentás modificar.";
+    mostrarMensaje(mensaje, "error");
+    return { ok: false, mensaje };
+  }
+
+  if (typeof validarVideojuego === "function") {
+    const errores = validarVideojuego(datos);
+    if (errores && errores.length > 0) {
+      const mensaje = Array.isArray(errores) ? errores.join(" ") : String(errores);
+      mostrarMensaje(mensaje, "error");
+      return { ok: false, mensaje, errores };
+    }
+  }
+
+  const original = videojuegos[indice];
+  videojuegos[indice] = {
+    ...original,
+    nombre: String(datos.nombre).trim(),
+    genero: String(datos.genero).trim(),
+    plataforma: String(datos.plataforma).trim(),
+    anio: Number(datos.anio),
+    estado: String(datos.estado || original.estado || "pendiente").toLowerCase(),
+    caratula: datos.caratula || original.caratula,
+    id: original.id,
+    fechaAlta: original.fechaAlta,
+    activo: original.activo !== false
+  };
+
+  guardarVideojuegos(videojuegos);
+
+  if (typeof actualizarCatalogo === "function") {
+    actualizarCatalogo();
+  }
+
+  const mensaje = "Videojuego actualizado correctamente.";
+  mostrarMensaje(mensaje, "exito");
+  return { ok: true, mensaje, videojuego: videojuegos[indice] };
+}
